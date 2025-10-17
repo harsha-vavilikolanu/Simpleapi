@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Simple E‑commerce</title>
+  <style>
+    :root{--bg:#f6f8fb;--card:#ffffff;--muted:#6b7280;--accent:#2563eb;--danger:#ef4444}
+    body{font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Helvetica,Arial;margin:0;background:var(--bg);color:#111}
+    header{background:linear-gradient(90deg,#111827 0%, #0b1220 100%);color:#fff;padding:18px 28px;display:flex;align-items:center;gap:18px}
+    header h1{margin:0;font-size:18px;letter-spacing:0.2px}
+    .container{max-width:1100px;margin:22px auto;padding:12px}
+    .grid{display:grid;grid-template-columns:1fr 420px;gap:18px}
+    .card{background:var(--card);border-radius:12px;padding:14px;box-shadow:0 6px 18px rgba(15,23,42,0.06)}
+    h2{font-size:16px;margin:0 0 8px}
+    table{width:100%;border-collapse:collapse}
+    th,td{padding:8px 10px;text-align:left;border-bottom:1px solid #eef2f7;font-size:14px}
+    .muted{color:var(--muted);font-size:13px}
+    button{background:var(--accent);color:#fff;border:none;padding:8px 10px;border-radius:8px;cursor:pointer}
+    button.ghost{background:transparent;color:var(--accent);border:1px solid rgba(37,99,235,0.15)}
+    .small{font-size:13px;padding:6px 8px;border-radius:6px}
+    select,input{padding:8px;border-radius:8px;border:1px solid #e6edf6;width:100%}
+    form > *{margin-bottom:10px}
+    .status-badge{display:inline-block;padding:6px 8px;border-radius:999px;font-size:13px}
+    .s-pending{background:#fff7ed;color:#9a5b00;border:1px solid #ffe6bf}
+    .s-processing{background:#eef2ff;color:#1e40af;border:1px solid #dbeafe}
+    .s-shipped{background:#ecfdf5;color:#065f46;border:1px solid #bbf7d0}
+    .s-delivered{background:#eef2f6;color:#065f46;border:1px solid #c7f9e7}
+    .s-cancelled{background:#fff1f2;color:#9f1239;border:1px solid #ffdde1}
+    .order-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+    .order-meta{font-size:13px;color:var(--muted)}
+    .timeline{background:#fbfdff;padding:10px;border-radius:8px;border:1px dashed #e6eefc}
+    .timeline-item{padding:6px 8px;border-left:3px solid #dbeafe;margin-bottom:8px}
+    .controls{display:flex;gap:8px;flex-wrap:wrap}
+    footer{margin-top:18px;text-align:center;color:var(--muted);font-size:13px}
+    @media(max-width:920px){.grid{grid-template-columns:1fr;}.container{padding:12px}}
+  </style>
+</head>
+<body>
+  <header>
+    <svg width="34" height="34" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect width="24" height="24" rx="6" fill="#111827"/><path d="M7 10h10M7 14h6" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <h1>Simple E‑commerce </h1>
+  </header>
+
+  <div class="container">
+    <div class="grid">
+      <section class="card" id="productsCard">
+        <h2>Products</h2>
+        <p class="muted">View product catalog — this simulates <code>GET /products</code>.</p>
+        <table id="productsTable">
+          <thead><tr><th>SKU</th><th>Title</th><th>Price</th><th>Stock</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+          <button class="ghost small" id="seedBtn">Reset sample data</button>
+          <div class="muted" style="margin-left:auto">Stored in localStorage — refresh preserves data</div>
+        </div>
+      </section>
+
+      <aside>
+        <div class="card" style="margin-bottom:12px">
+          <h2>Create Order</h2>
+          <p class="muted">Simulates <code>POST /orders</code> — creates an order and stores events.</p>
+          <form id="orderForm">
+            <label>Customer name <input required id="customerName" placeholder="e.g. Priya Sharma" /></label>
+            <label>Product <select id="productSelect"></select></label>
+            <label>Quantity <input type="number" id="quantity" value="1" min="1" /></label>
+            <label>Notes <input id="notes" placeholder="optional" /></label>
+            <div style="display:flex;gap:8px">
+              <button type="submit">Place order</button>
+              <button type="button" class="ghost" id="clearOrders">Clear all orders</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h2>Orders</h2>
+          <p class="muted">Simulates <code>GET /orders</code>, <code>PATCH /orders/:id</code> for status updates.</p>
+          <div id="ordersList"></div>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="card" style="margin-top:16px">
+      <strong>How it works</strong>
+      <p class="muted">This single file app keeps a small in-memory + localStorage "database". You can view products, place orders, change status, and see an event timeline per order.</p>
+    </footer>
+  </div>
+
+  <script>
+    /* --------------------------- In-memory "API" --------------------------- */
+    const DB_KEY = 'simple_ecom_db_v1';
+    const STATUSES = ['Pending','Processing','Shipped','Delivered','Cancelled'];
+
+    function nowIso(){ return new Date().toISOString(); }
+
+    function defaultSeed(){
+      return {
+        products:[
+          {sku:'SKU-1001',title:'Comfort Tee — Cotton',price:499,stock:24},
+          {sku:'SKU-1002',title:'Travel Mug 350ml',price:799,stock:40},
+          {sku:'SKU-1003',title:'Wireless Earbuds',price:2599,stock:12}
+        ],
+        orders:[] // order objects
+      };
+    }
+
+    function readDB(){
+      const raw = localStorage.getItem(DB_KEY);
+      if(!raw) { const d = defaultSeed(); localStorage.setItem(DB_KEY,JSON.stringify(d)); return d }
+      try { return JSON.parse(raw) } catch(e){ const d=defaultSeed(); localStorage.setItem(DB_KEY,JSON.stringify(d)); return d }
+    }
+
+    function writeDB(db){ localStorage.setItem(DB_KEY,JSON.stringify(db)); }
+
+    // API: GET /products
+    function apiGetProducts(){ const db = readDB(); return db.products }
+
+    // API: POST /orders
+    function apiCreateOrder({customer,sku,quantity,notes}){
+      const db = readDB();
+      const product = db.products.find(p=>p.sku===sku);
+      if(!product) throw new Error('Product not found');
+      if(product.stock < quantity) throw new Error('Not enough stock');
+
+      product.stock -= quantity;
+      const id = 'ORD-' + Math.random().toString(36).slice(2,9).toUpperCase();
+      const order = {
+        id,
+        customer,
+        items:[{sku,quantity,unitPrice:product.price,title:product.title}],
+        total: product.price * quantity,
+        status:'Pending',
+        createdAt: nowIso(),
+        events:[{at: nowIso(), status:'Pending', note:'Order created'}],
+        notes: notes || ''
+      };
+      db.orders.unshift(order);
+      writeDB(db);
+      return order;
+    }
+
+    // API: GET /orders
+    function apiGetOrders(){ const db = readDB(); return db.orders }
+
+    // API: GET /orders/:id
+    function apiGetOrder(id){ const db = readDB(); return db.orders.find(o=>o.id===id) }
+
+    // API: PATCH /orders/:id status update
+    function apiUpdateOrderStatus(id,newStatus,note){
+      const db = readDB();
+      const order = db.orders.find(o=>o.id===id);
+      if(!order) throw new Error('Order not found');
+      if(!STATUSES.includes(newStatus)) throw new Error('Invalid status');
+      order.status = newStatus;
+      order.events.push({at: nowIso(), status:newStatus, note: note||('Status changed to '+newStatus)});
+      writeDB(db);
+      return order;
+    }
+
+    // Utility: reset sample
+    function apiResetSample(){ const d = defaultSeed(); localStorage.setItem(DB_KEY,JSON.stringify(d)); return d }
+    function apiClearOrders(){ const db = readDB(); db.orders = []; writeDB(db); return db }
+
+    /* --------------------------- UI wiring --------------------------- */
+    const productsTableBody = document.querySelector('#productsTable tbody');
+    const productSelect = document.getElementById('productSelect');
+    const orderForm = document.getElementById('orderForm');
+    const ordersList = document.getElementById('ordersList');
+    const seedBtn = document.getElementById('seedBtn');
+    const clearOrdersBtn = document.getElementById('clearOrders');
+
+    function statusBadge(status){
+      const cls = status.toLowerCase();
+      const map = {pending:'s-pending',processing:'s-processing',shipped:'s-shipped',delivered:'s-delivered',cancelled:'s-cancelled'};
+      const badge = document.createElement('span'); badge.className = 'status-badge ' + (map[cls]||''); badge.textContent = status; return badge;
+    }
+
+    function renderProducts(){
+      const products = apiGetProducts();
+      productsTableBody.innerHTML = '';
+      productSelect.innerHTML = '';
+      for(const p of products){
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${p.sku}</td><td>${p.title}</td><td>₹${p.price.toLocaleString()}</td><td>${p.stock}</td><td><button class="small" data-sku="${p.sku}">Buy</button></td>`;
+        productsTableBody.appendChild(tr);
+
+        const opt = document.createElement('option'); opt.value = p.sku; opt.textContent = `${p.title} — ₹${p.price}`; productSelect.appendChild(opt);
+      }
+
+      // attach buy buttons
+      document.querySelectorAll('#productsTable button[data-sku]').forEach(btn=>{
+        btn.onclick = ()=>{ document.getElementById('quantity').value = 1; document.getElementById('productSelect').value = btn.dataset.sku; document.getElementById('customerName').focus(); }
+      });
+    }
+
+    function renderOrders(){
+      const orders = apiGetOrders();
+      ordersList.innerHTML = '';
+      if(orders.length===0){ ordersList.innerHTML = '<div class="muted">No orders yet.</div>'; return }
+
+      for(const o of orders){
+        const div = document.createElement('div'); div.className='card';
+        const itemsHtml = o.items.map(it=>`${it.title} × ${it.quantity} @ ₹${it.unitPrice}`).join('<br>');
+
+        div.innerHTML = `
+          <div class="order-row">
+            <div style="flex:1">
+              <div style="display:flex;gap:12px;align-items:center">
+                <strong>${o.id}</strong>
+                <div class="order-meta">${o.customer} • ${new Date(o.createdAt).toLocaleString()}</div>
+              </div>
+              <div class="muted">${itemsHtml}</div>
+              <div style="margin-top:6px">Total: <strong>₹${o.total}</strong></div>
+            </div>
+            <div style="width:240px;text-align:right">
+              <div id="badge-${o.id}"></div>
+              <div style="margin-top:8px" class="controls">
+                <select id="statusSel-${o.id}"></select>
+                <button class="small" data-id="${o.id}" data-action="view">Track</button>
+                <button class="small ghost" data-id="${o.id}" data-action="events">Events</button>
+              </div>
+            </div>
+          </div>
+        `;
+
+        ordersList.appendChild(div);
+
+        // populate badge & select
+        const badgeWrap = document.getElementById(`badge-${o.id}`);
+        badgeWrap.appendChild(statusBadge(o.status));
+
+        const sel = document.getElementById(`statusSel-${o.id}`);
+        for(const s of STATUSES){ const opt = document.createElement('option'); opt.value=s; opt.textContent=s; if(s===o.status) opt.selected=true; sel.appendChild(opt) }
+        sel.onchange = async ()=>{
+          try{
+            apiUpdateOrderStatus(o.id, sel.value, 'Updated via UI');
+            renderProducts(); renderOrders();
+          }catch(err){ alert(err.message) }
+        }
+
+        // buttons
+        div.querySelectorAll('button[data-action]').forEach(b=>{
+          b.onclick = ()=>{
+            const action = b.dataset.action; const id = b.dataset.id;
+            if(action==='view') showTimeline(id);
+            if(action==='events') showEventsModal(id);
+          }
+        });
+      }
+    }
+
+    function showTimeline(orderId){
+      const order = apiGetOrder(orderId);
+      if(!order) return alert('Order not found');
+      const win = window.open('','_blank','width=520,height=600');
+      const html = `
+        <html><head><title>${orderId} — Timeline</title><style>body{font-family:Inter,Arial;padding:12px;background:#f8fafc}h2{margin:0 0 8px}li{margin-bottom:8px}</style></head>
+        <body>
+          <h2>Order ${orderId}</h2>
+          <div style="margin-bottom:8px">Customer: <strong>${order.customer}</strong></div>
+          <div style="margin-bottom:12px">Current status: <strong>${order.status}</strong></div>
+          <div class="timeline">
+            ${order.events.map(e=>`<div class="timeline-item"><strong>${e.status}</strong> — ${new Date(e.at).toLocaleString()}<div class="muted">${e.note||''}</div></div>`).join('')}
+          </div>
+        </body></html>`;
+      win.document.write(html); win.document.close();
+    }
+
+    function showEventsModal(orderId){
+      const order = apiGetOrder(orderId);
+      if(!order) return alert('Order not found');
+      const note = prompt('Add a note for the status update (optional)');
+      if(note===null) return;
+      const newStatus = prompt('Type new status (Pending / Processing / Shipped / Delivered / Cancelled)', order.status);
+      if(!newStatus) return;
+      try{ apiUpdateOrderStatus(orderId, newStatus, note); renderProducts(); renderOrders(); }
+      catch(err){ alert(err.message) }
+    }
+
+    /* --------------------------- form actions --------------------------- */
+    orderForm.onsubmit = function(e){
+      e.preventDefault();
+      try{
+        const customer = document.getElementById('customerName').value.trim();
+        const sku = document.getElementById('productSelect').value;
+        const quantity = parseInt(document.getElementById('quantity').value,10) || 1;
+        const notes = document.getElementById('notes').value.trim();
+        const order = apiCreateOrder({customer,sku,quantity,notes});
+        orderForm.reset(); document.getElementById('quantity').value = 1;
+        renderProducts(); renderOrders();
+        alert('Order placed: ' + order.id);
+      }catch(err){ alert(err.message) }
+    }
+
+    seedBtn.onclick = ()=>{ if(confirm('Reset products and orders to sample data?')){ apiResetSample(); renderProducts(); renderOrders(); } }
+    clearOrdersBtn.onclick = ()=>{ if(confirm('Delete all orders? (products untouched)')){ apiClearOrders(); renderProducts(); renderOrders(); } }
+
+    // initialize
+    (function init(){ renderProducts(); renderOrders(); })();
+
+    // expose API on window so developer can test in console
+    window._fakeApi = {apiGetProducts,apiGetOrders,apiCreateOrder,apiUpdateOrderStatus,apiResetSample,apiClearOrders,apiGetOrder};
+  </script>
+</body>
+</html>
